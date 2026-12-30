@@ -1,21 +1,243 @@
-F-SCALPER AI
-Bitcoin 1 Minute Analysis
 
-BTC / USDT
-Loading...
-Connection error: Failed to fetch
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>F-SCALPER AI</title>
+<style>
+body {
+  background:#101820;
+  color:#ffffff;
+  font-family:Arial,sans-serif;
+  text-align:center;
+  padding:15px;
+}
+h1 {color:#00e5a0;}
+.box {
+  background:#1c2935;
+  padding:15px;
+  margin:12px 0;
+  border-radius:12px;
+}
+.value {
+  color:#00e5a0;
+  font-size:22px;
+  font-weight:bold;
+}
+button {
+  background:#00c98b;
+  color:#071b17;
+  border:0;
+  border-radius:9px;
+  padding:14px;
+  margin:7px;
+  font-size:16px;
+  font-weight:bold;
+}
+#signal {font-size:28px;font-weight:bold;}
+#status {color:#ffcc66;}
+</style>
+</head>
+<body>
 
-Market Analysis
-EMA 9: --
+<h1>F-SCALPER AI</h1>
+<p>Bitcoin 1 Minute Analysis</p>
 
-EMA 21: --
+<div class="box">
+<h3>BTC / USDT</h3>
+<div class="value" id="price">Loading...</div>
+<p id="status">Connecting to market...</p>
+</div>
 
-RSI 14: --
+<div class="box">
+<h3>Market Analysis</h3>
+<p>EMA 9: <span id="ema9">--</span></p>
+<p>EMA 21: <span id="ema21">--</span></p>
+<p>RSI 14: <span id="rsi">--</span></p>
+<p>Volume: <span id="volume">--</span></p>
+</div>
 
-Volume: --
+<div class="box">
+<h3>Trading Signal</h3>
+<div id="signal">WAIT</div>
+<p id="reason">Waiting for analysis...</p>
+</div>
 
-Trading Signal
-WAIT
-Waiting for analysis...
+<button onclick="analyze()">ANALYZE NOW</button>
+<button onclick="enableNotifications()">ENABLE PHONE NOTIFICATIONS</button>
 
-ANALYZE NOW ENABLE PHONE NOTIFICATIONS
+<p id="lastUpdate"></p>
+
+<script>
+let lastSignal = "WAIT";
+let notificationEnabled = false;
+
+async function getCandles() {
+  const urls = [
+    "https://api.binance.com/api/v3/klines?symbol=BTCUSDT&interval=1m&limit=100",
+    "https://www.okx.com/api/v5/market/candles?instId=BTC-USDT&bar=1m&limit=100"
+  ];
+
+  for (let i = 0; i < urls.length; i++) {
+    try {
+      const response = await fetch(urls[i]);
+      if (!response.ok) throw new Error("HTTP " + response.status);
+
+      const json = await response.json();
+
+      let candles;
+
+      if (i === 0) {
+        candles = json.map(x => ({
+          close: Number(x[4]),
+          volume: Number(x[5]),
+          time: Number(x[0])
+        }));
+      } else {
+        if (json.code !== "0") throw new Error("OKX error");
+        candles = json.data.reverse().map(x => ({
+          close: Number(x[4]),
+          volume: Number(x[5]),
+          time: Number(x[0])
+        }));
+      }
+
+      if (candles.length < 30) throw new Error("Not enough data");
+
+      return candles.slice(0, -1);
+
+    } catch (error) {
+      console.log("Source failed:", error.message);
+    }
+  }
+
+  throw new Error("All market sources failed");
+}
+
+function calculateEMA(data, period) {
+  const multiplier = 2 / (period + 1);
+  let ema = data[0];
+
+  for (let i = 1; i < data.length; i++) {
+    ema = data[i] * multiplier + ema * (1 - multiplier);
+  }
+  return ema;
+}
+
+function calculateRSI(data, period = 14) {
+  let gains = 0;
+  let losses = 0;
+
+  for (let i = data.length - period - 1; i < data.length - 1; i++) {
+    const change = data[i + 1] - data[i];
+    if (change > 0) gains += change;
+    else losses -= change;
+  }
+
+  const avgGain = gains / period;
+  const avgLoss = losses / period;
+
+  if (avgLoss === 0) return 100;
+
+  return 100 - (100 / (1 + avgGain / avgLoss));
+}
+
+async function analyze() {
+  const status = document.getElementById("status");
+  status.innerText = "Analyzing market...";
+
+  try {
+    const candles = await getCandles();
+
+    const prices = candles.map(x => x.close);
+    const volumes = candles.map(x => x.volume);
+
+    const price = prices[prices.length - 1];
+    const ema9 = calculateEMA(prices.slice(-50), 9);
+    const ema21 = calculateEMA(prices.slice(-70), 21);
+    const rsi = calculateRSI(prices);
+
+    const recentVolume = volumes[volumes.length - 1];
+    const avgVolume = volumes.slice(-21, -1)
+      .reduce((a,b) => a+b, 0) / 20;
+
+    let signal = "WAIT";
+    let reason = "No clear trading opportunity.";
+
+    if (ema9 > ema21 && rsi >= 50 && rsi <= 70 &&
+        recentVolume > avgVolume) {
+      signal = "BUY";
+      reason = "Bullish EMA trend, RSI and volume confirmation.";
+    }
+
+    else if (ema9 < ema21 && rsi >= 30 && rsi < 50 &&
+             recentVolume > avgVolume) {
+      signal = "SELL";
+      reason = "Bearish EMA trend, RSI and volume confirmation.";
+    }
+
+    document.getElementById("price").innerText =
+      "$" + price.toFixed(2);
+
+    document.getElementById("ema9").innerText =
+      ema9.toFixed(2);
+
+    document.getElementById("ema21").innerText =
+      ema21.toFixed(2);
+
+    document.getElementById("rsi").innerText =
+      rsi.toFixed(2);
+
+    document.getElementById("volume").innerText =
+      recentVolume.toFixed(3);
+
+    document.getElementById("signal").innerText = signal;
+    document.getElementById("reason").innerText = reason;
+
+    document.getElementById("signal").style.color =
+      signal === "BUY" ? "#00e5a0" :
+      signal === "SELL" ? "#ff5252" : "#ffcc66";
+
+    status.innerText = "Market connected successfully";
+
+    document.getElementById("lastUpdate").innerText =
+      "Last update: " + new Date().toLocaleTimeString();
+
+    if (signal !== "WAIT" && signal !== lastSignal &&
+        notificationEnabled) {
+      new Notification("F-SCALPER AI", {
+        body: "BTC/USDT Signal: " + signal
+      });
+    }
+
+    lastSignal = signal;
+
+  } catch (error) {
+    status.innerText = "Connection error: " + error.message;
+  }
+}
+
+async function enableNotifications() {
+  if (!("Notification" in window)) {
+    alert("Notifications are not supported.");
+    return;
+  }
+
+  const permission = await Notification.requestPermission();
+
+  if (permission === "granted") {
+    notificationEnabled = true;
+    alert("Phone notifications enabled.");
+  } else {
+    alert("Notification permission was not granted.");
+  }
+}
+
+analyze();
+setInterval(analyze, 60000);
+</script>
+
+</body>
+</html>
+
