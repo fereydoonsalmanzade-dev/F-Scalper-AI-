@@ -1,4 +1,4 @@
-# F-Scalper-AI-# F-Scalper-AI
+# F-Scalper-AI
 
 AI-powered market analysis agent.
 
